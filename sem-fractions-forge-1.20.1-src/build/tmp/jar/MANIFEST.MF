@@ -1,0 +1,8 @@
+Manifest-Version: 1.0
+Specification-Title: sem_fractions
+Specification-Vendor: SEM Fractions Team
+Specification-Version: 1
+Implementation-Title: sem-fractions
+Implementation-Version: 1.0.0-1.20.1
+Implementation-Vendor: SEM Fractions Team
+

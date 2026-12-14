@@ -1,0 +1,35 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="GPL-3.0"
+
+[[mods]]
+modId="sem_fractions"
+version="1.0.0-1.20.1"
+displayName="[SEM] Fractions"
+authors="SEM Fractions Team"
+description='''
+Addon for [SEM] Simple Enemy Mod.
+Every player picks their own faction (Russia / PMC / USA) when joining a world or server.
+Soldiers of the chosen faction treat that player as an ally, soldiers of other factions stay hostile.
+'''
+
+[[dependencies.sem_fractions]]
+    modId="forge"
+    mandatory=true
+    versionRange="[47,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.sem_fractions]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.20.1,1.21)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.sem_fractions]]
+    modId="simpleenemymod"
+    mandatory=true
+    versionRange="[0,)"
+    ordering="AFTER"
+    side="BOTH"
