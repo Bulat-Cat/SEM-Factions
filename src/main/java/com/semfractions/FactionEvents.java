@@ -3,6 +3,7 @@ package com.semfractions;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -43,6 +44,13 @@ public final class FactionEvents {
      * SEM soldiers pick targets through vanilla target goals which end in Mob#setTarget.
      * - a soldier never targets its own owner
      * - if the soldier and the would-be victim fight for the same faction, the target is dropped.
+     *
+     * VOICE FIX: SEM's AbstractUnit#setTarget is
+     *     old = getTarget(); super.setTarget(newTarget);               // <- this event fires in here
+     *     if (newTarget != null && !newTarget.equals(old)) playSound(alert)
+     * i.e. it compares the REQUESTED target, not the one that survived the event. So a vetoed friendly target
+     * still produced the "enemy spotted" shout. The sound is emitted synchronously right after this handler, so
+     * we flag the soldier as silent for exactly that call (restored next tick).
      */
     @SubscribeEvent
     public static void onChangeTarget(LivingChangeTargetEvent event) {
@@ -53,15 +61,29 @@ public final class FactionEvents {
 
         UUID owner = SemUnits.ownerOf(mob);
         if (owner != null && owner.equals(target.getUUID())) {
-            event.setNewTarget(null);
+            drop(event, mob);
             return;
         }
 
         if (!FractionsConfig.FRIENDLY_UNITS.get()) return;
+
         Faction a = SemUnits.allegiance(mob);
         if (a != null && a == SemUnits.allegiance(target)) {
-            event.setNewTarget(null);
+            drop(event, mob);
         }
+    }
+
+    private static void drop(LivingChangeTargetEvent event, LivingEntity mob) {
+        event.setNewTarget(null);
+        silenceAlert(mob);
+    }
+
+    private static void silenceAlert(LivingEntity mob) {
+        if (!GlobalPanelConfig.voiceFix() || mob.isSilent()) return;
+        MinecraftServer server = mob.getServer();
+        if (server == null) return;
+        mob.setSilent(true);
+        server.tell(new TickTask(server.getTickCount() + 1, () -> mob.setSilent(false)));
     }
 
     /** Players cannot hurt their own faction's soldiers (e.g. by accident with TaCZ bullets). */
@@ -79,7 +101,7 @@ public final class FactionEvents {
         }
     }
 
-    /** Per-tick logic: faction hostility (BASE+GLOBAL) and owner orders (GLOBAL). */
+    /** Per-tick logic: faction hostility (BASE+GLOBAL) and owner orders (GLOBAL, legacy units only). */
     @SubscribeEvent
     public static void onLivingTick(LivingEvent.LivingTickEvent event) {
         if (!(event.getEntity() instanceof Mob mob) || mob.level().isClientSide) return;
@@ -94,13 +116,17 @@ public final class FactionEvents {
     }
 
     /**
-     * GLOBAL mode: the Recruit Table creates a PmcUnitEntity, sets its owner and adds it to the world.
+     * GLOBAL + LEGACY body only: the Recruit Table creates a PmcUnitEntity, sets its owner and adds it to the world.
      * We cancel that fresh unit and spawn a ruunit / usunit instead (by the owner's faction).
+     *
+     * In PANEL body (default) nothing is replaced: the PMC stays a PMC, so SEM's Commander panel and the
+     * Combined Arms map can see and command it.
      */
     @SubscribeEvent
     public static void onJoinLevel(EntityJoinLevelEvent event) {
         if (event.getLevel().isClientSide() || event.loadedFromDisk()) return;
         if (FractionsConfig.mode() != FactionMode.GLOBAL) return;
+        if (GlobalPanelConfig.panelMode()) return;
 
         Entity entity = event.getEntity();
         if (!"pmcunit".equals(SemUnits.path(entity))) return;
@@ -118,7 +144,6 @@ public final class FactionEvents {
         if (type.isEmpty()) return;
 
         event.setCanceled(true);
-
         final double x = entity.getX(), y = entity.getY(), z = entity.getZ();
         final float yRot = entity.getYRot();
         final EntityType<?> unitType = type.get();
@@ -130,7 +155,6 @@ public final class FactionEvents {
                                         double x, double y, double z, float yRot) {
         Entity raw = type.create(level);
         if (!(raw instanceof Mob mob)) return;
-
         mob.moveTo(x, y, z, yRot, 0.0F);
         // finalizeSpawn makes SEM equip the gun and build the goals
         mob.finalizeSpawn(level, level.getCurrentDifficultyAt(mob.blockPosition()), MobSpawnType.TRIGGERED, null, null);
@@ -145,7 +169,11 @@ public final class FactionEvents {
         }
     }
 
-    /** GLOBAL mode: right-click (empty hand) cycles the order of your own ruunit / usunit. No inventory is ever opened. */
+    /**
+     * GLOBAL mode, empty hand:
+     *  - PANEL body: optionally recruits (converts) a wild plain ruunit/usunit of your faction into your own PMC body.
+     *  - LEGACY body / already legacy-owned units: cycles FOLLOW / HOLD / FREE. No inventory is ever opened.
+     */
     @SubscribeEvent
     public static void onInteract(PlayerInteractEvent.EntityInteract event) {
         if (event.getLevel().isClientSide()) return;
@@ -161,9 +189,29 @@ public final class FactionEvents {
 
         UUID owner = ControlledUnits.getOwner(target);
         if (owner == null) {
-            if (!FractionsConfig.claimWildUnits()) return;
             Faction pf = FactionManager.get(player);
             if (pf == null || pf != SemUnits.allegiance(target)) return;
+
+            if (GlobalPanelConfig.panelMode()) {
+                if (!GlobalPanelConfig.convertWild()) return;
+                if (!(player instanceof ServerPlayer sp) || !(target instanceof Mob wild)) return;
+                if (!SemUnits.isBaseUnit(target)) {
+                    sp.displayClientMessage(Component.literal("[SEM Fractions] Specialists cannot be recruited this way."), true);
+                    return;
+                }
+                if (UnitConversion.toOwnedPmc(sp, wild)) {
+                    sp.displayClientMessage(Component.literal(
+                            "[SEM Fractions] Unit recruited. Open the Commander panel to give orders."), true);
+                } else {
+                    sp.displayClientMessage(Component.literal(
+                            "[SEM Fractions] Could not recruit this unit (SEM owner API not found)."), true);
+                }
+                event.setCanceled(true);
+                event.setCancellationResult(InteractionResult.SUCCESS);
+                return;
+            }
+
+            if (!FractionsConfig.claimWildUnits()) return;
             ControlledUnits.setOwner(target, player.getUUID());
             ControlledUnits.setOrder(target, ControlledUnits.Order.FOLLOW);
             player.displayClientMessage(Component.literal("[SEM Fractions] Unit under your command."), true);
