@@ -4,14 +4,17 @@ license="GPL-3.0"
 
 [[mods]]
 modId="sem_fractions"
-version="1.0.0-1.20.1"
+version="1.1.0-1.20.1"
 displayName="[SEM] Fractions"
 authors="SEM Fractions Team"
 description='''
-Addon for [SEM] Simple Enemy Mod.
-Every player picks their own faction (Russia / PMC / USA) when joining a world or server.
-Soldiers of the chosen faction treat that player as an ally, soldiers of other factions stay hostile.
+Addon for [SEM] Simple Enemy Mod and SBW: Combined Arms.
+Every player picks a faction (Russia / PMC / USA). Russia and USA automatically create a locked
+Combined Arms PMC faction, and every ruunit / usunit becomes a PMC unit owned by a player of that faction.
 '''
+
+[[mixins]]
+config="sem_fractions.mixins.json"
 
 [[dependencies.sem_fractions]]
     modId="forge"
@@ -29,6 +32,14 @@ Soldiers of the chosen faction treat that player as an ally, soldiers of other f
 
 [[dependencies.sem_fractions]]
     modId="simpleenemymod"
+    mandatory=true
+    versionRange="[0,)"
+    ordering="AFTER"
+    side="BOTH"
+
+# NEW: Combined Arms is now REQUIRED (PMC identity, armour pool, map, commander unit)
+[[dependencies.sem_fractions]]
+    modId="tacz_sewv"
     mandatory=true
     versionRange="[0,)"
     ordering="AFTER"

@@ -1,14 +1,17 @@
 package com.semfractions;
 
+import com.mojang.logging.LogUtils;
 import com.semfractions.network.FactionNetwork;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
+import org.slf4j.Logger;
 
 @Mod(SemFractions.MODID)
 public class SemFractions {
 
     public static final String MODID = "sem_fractions";
+    private static final Logger LOGGER = LogUtils.getLogger();
 
     public SemFractions() {
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, FractionsConfig.SPEC);
@@ -16,7 +19,14 @@ public class SemFractions {
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, FractionsConfig.SERVER_SPEC);
         // GLOBAL panel options (recruit body, voice fix) - second SERVER spec with its own file name
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, GlobalPanelConfig.SPEC, "sem_fractions-global.toml");
+        // NEW: Combined Arms integration (unit conversion, identity lock, render swap, map tint)
+        ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, AddonConfig.SPEC, "sem_fractions-addon.toml");
         FactionNetwork.register();
-        // FactionEvents is registered automatically through @Mod.EventBusSubscriber
+        // FactionEvents / FactionUnitConverter / FactionIdentityEnforcer / FactionRenderSwap are registered
+        // automatically through @Mod.EventBusSubscriber
+    }
+
+    public static void LOGGER_WARN(String message) {
+        LOGGER.warn("[SEM Fractions] {}", message);
     }
 }

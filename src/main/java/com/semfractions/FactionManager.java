@@ -30,6 +30,8 @@ public final class FactionManager {
 
     public static void set(ServerPlayer player, Faction faction, boolean announce) {
         FactionData.get(player.server).set(player.getUUID(), faction);
+        // NEW: Russia / USA automatically create + lock the Combined Arms PMC faction (name, voice, name pool)
+        FactionIdentityEnforcer.apply(player, faction);
         if (announce) {
             player.sendSystemMessage(Component.translatable("message." + SemFractions.MODID + ".joined",
                     Component.translatable(faction.nameKey()).withStyle(ChatFormatting.BOLD)));
