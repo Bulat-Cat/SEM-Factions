@@ -20,13 +20,15 @@ public final class SemUnits {
 
     private static final String SEM_NAMESPACE = "simpleenemymod";
     private static final Map<Class<?>, Optional<Method>> OWNER_GETTERS = new ConcurrentHashMap<>();
+    private static final Map<Class<?>, Optional<Method>> ORDER_GETTERS = new ConcurrentHashMap<>();
 
     public static boolean isSemUnit(Entity entity) {
-        return unitPath(entity) != null;
+        return path(entity) != null;
     }
 
+    /** "ruunit", "usunit", "pmcunit" or null when the entity is not a SEM soldier. */
     @Nullable
-    private static String unitPath(Entity entity) {
+    public static String path(Entity entity) {
         ResourceLocation key = EntityType.getKey(entity.getType());
         if (!SEM_NAMESPACE.equals(key.getNamespace())) return null;
         String path = key.getPath();
@@ -44,7 +46,7 @@ public final class SemUnits {
         if (entity instanceof Player) {
             return FactionManager.get(entity);
         }
-        String path = unitPath(entity);
+        String path = path(entity);
         if (path == null) return null;
         return switch (path) {
             case "ruunit" -> Faction.RUSSIA;
@@ -57,9 +59,41 @@ public final class SemUnits {
         };
     }
 
-    /** PmcUnitEntity#getOwnerUUID() through reflection. */
+    /**
+     * Owner of a SEM soldier.
+     *  pmcunit         -> PmcUnitEntity#getOwnerUUID() (SEM's own data, via reflection)
+     *  ruunit / usunit -> the owner stored by this addon (GLOBAL mode), otherwise null
+     */
     @Nullable
-    private static UUID ownerOf(Entity entity) {
+    public static UUID ownerOf(Entity entity) {
+        String path = path(entity);
+        if (path == null) return null;
+        if (!path.equals("pmcunit")) {
+            return ControlledUnits.getOwner(entity);
+        }
+        return reflectOwner(entity);
+    }
+
+    /** True if a PMC soldier currently has the "cease fire" order. */
+    public static boolean isCeaseFire(Entity entity) {
+        Optional<Method> getter = ORDER_GETTERS.computeIfAbsent(entity.getClass(), c -> {
+            try {
+                return Optional.of(c.getMethod("getOrder"));
+            } catch (ReflectiveOperationException e) {
+                return Optional.empty();
+            }
+        });
+        if (getter.isEmpty()) return false;
+        try {
+            Object order = getter.get().invoke(entity);
+            return order != null && "CEASE_FIRE".equals(String.valueOf(order));
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    @Nullable
+    private static UUID reflectOwner(Entity entity) {
         Optional<Method> getter = OWNER_GETTERS.computeIfAbsent(entity.getClass(), c -> {
             try {
                 return Optional.of(c.getMethod("getOwnerUUID"));

@@ -1,14 +1,31 @@
 package com.semfractions;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.TickTask;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
+import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+
+import java.util.Optional;
+import java.util.UUID;
 
 @Mod.EventBusSubscriber(modid = SemFractions.MODID)
 public final class FactionEvents {
@@ -23,17 +40,24 @@ public final class FactionEvents {
     }
 
     /**
-     * The heart of the addon. SEM soldiers pick targets through vanilla target goals which end in Mob#setTarget.
-     * If the soldier and the would-be victim fight for the same faction, the target is dropped.
+     * SEM soldiers pick targets through vanilla target goals which end in Mob#setTarget.
+     * - a soldier never targets its own owner
+     * - if the soldier and the would-be victim fight for the same faction, the target is dropped.
      */
     @SubscribeEvent
     public static void onChangeTarget(LivingChangeTargetEvent event) {
         LivingEntity mob = event.getEntity();
         LivingEntity target = event.getNewTarget();
         if (target == null || mob.level().isClientSide) return;
-        if (!FractionsConfig.FRIENDLY_UNITS.get()) return;
         if (!SemUnits.isSemUnit(mob)) return;
 
+        UUID owner = SemUnits.ownerOf(mob);
+        if (owner != null && owner.equals(target.getUUID())) {
+            event.setNewTarget(null);
+            return;
+        }
+
+        if (!FractionsConfig.FRIENDLY_UNITS.get()) return;
         Faction a = SemUnits.allegiance(mob);
         if (a != null && a == SemUnits.allegiance(target)) {
             event.setNewTarget(null);
@@ -53,6 +77,105 @@ public final class FactionEvents {
         if (a != null && a == SemUnits.allegiance(victim)) {
             event.setCanceled(true);
         }
+    }
+
+    /** Per-tick logic: faction hostility (BASE+GLOBAL) and owner orders (GLOBAL). */
+    @SubscribeEvent
+    public static void onLivingTick(LivingEvent.LivingTickEvent event) {
+        if (!(event.getEntity() instanceof Mob mob) || mob.level().isClientSide) return;
+        int phase = mob.tickCount % 10;
+        if (phase != 0 && phase != 3) return;
+        if (!SemUnits.isSemUnit(mob)) return;
+
+        FactionHostility.tick(mob);
+        if (FractionsConfig.mode() == FactionMode.GLOBAL) {
+            ControlledUnits.tick(mob);
+        }
+    }
+
+    /**
+     * GLOBAL mode: the Recruit Table creates a PmcUnitEntity, sets its owner and adds it to the world.
+     * We cancel that fresh unit and spawn a ruunit / usunit instead (by the owner's faction).
+     */
+    @SubscribeEvent
+    public static void onJoinLevel(EntityJoinLevelEvent event) {
+        if (event.getLevel().isClientSide() || event.loadedFromDisk()) return;
+        if (FractionsConfig.mode() != FactionMode.GLOBAL) return;
+
+        Entity entity = event.getEntity();
+        if (!"pmcunit".equals(SemUnits.path(entity))) return;
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+
+        UUID ownerId = SemUnits.ownerOf(entity);
+        if (ownerId == null) return;
+        if (level.getServer().getPlayerList().getPlayer(ownerId) == null) return;
+
+        Faction faction = FactionManager.get(level.getServer(), ownerId);
+        String id = faction == Faction.RUSSIA ? "ruunit" : faction == Faction.USA ? "usunit" : null;
+        if (id == null) return; // PMC-faction players keep their PMC soldiers
+
+        Optional<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.getOptional(new ResourceLocation("simpleenemymod", id));
+        if (type.isEmpty()) return;
+
+        event.setCanceled(true);
+
+        final double x = entity.getX(), y = entity.getY(), z = entity.getZ();
+        final float yRot = entity.getYRot();
+        final EntityType<?> unitType = type.get();
+        level.getServer().tell(new TickTask(level.getServer().getTickCount() + 1,
+                () -> spawnControlled(level, unitType, ownerId, x, y, z, yRot)));
+    }
+
+    private static void spawnControlled(ServerLevel level, EntityType<?> type, UUID ownerId,
+                                        double x, double y, double z, float yRot) {
+        Entity raw = type.create(level);
+        if (!(raw instanceof Mob mob)) return;
+
+        mob.moveTo(x, y, z, yRot, 0.0F);
+        // finalizeSpawn makes SEM equip the gun and build the goals
+        mob.finalizeSpawn(level, level.getCurrentDifficultyAt(mob.blockPosition()), MobSpawnType.TRIGGERED, null, null);
+        ControlledUnits.setOwner(mob, ownerId);
+        ControlledUnits.setOrder(mob, ControlledUnits.Order.FOLLOW);
+        level.addFreshEntity(mob);
+
+        ServerPlayer owner = level.getServer().getPlayerList().getPlayer(ownerId);
+        if (owner != null) {
+            owner.displayClientMessage(Component.literal(
+                    "[SEM Fractions] Your unit is ready. Right-click it with an empty hand to change its order."), false);
+        }
+    }
+
+    /** GLOBAL mode: right-click (empty hand) cycles the order of your own ruunit / usunit. No inventory is ever opened. */
+    @SubscribeEvent
+    public static void onInteract(PlayerInteractEvent.EntityInteract event) {
+        if (event.getLevel().isClientSide()) return;
+        if (event.getHand() != InteractionHand.MAIN_HAND) return;
+        if (FractionsConfig.mode() != FactionMode.GLOBAL) return;
+
+        Entity target = event.getTarget();
+        String path = SemUnits.path(target);
+        if (path == null || path.equals("pmcunit")) return;
+
+        Player player = event.getEntity();
+        if (!player.getMainHandItem().isEmpty()) return;
+
+        UUID owner = ControlledUnits.getOwner(target);
+        if (owner == null) {
+            if (!FractionsConfig.claimWildUnits()) return;
+            Faction pf = FactionManager.get(player);
+            if (pf == null || pf != SemUnits.allegiance(target)) return;
+            ControlledUnits.setOwner(target, player.getUUID());
+            ControlledUnits.setOrder(target, ControlledUnits.Order.FOLLOW);
+            player.displayClientMessage(Component.literal("[SEM Fractions] Unit under your command."), true);
+        } else if (!owner.equals(player.getUUID())) {
+            player.displayClientMessage(Component.literal("[SEM Fractions] This unit belongs to another player."), true);
+        } else {
+            ControlledUnits.Order next = ControlledUnits.getOrder(target).next();
+            ControlledUnits.setOrder(target, next);
+            player.displayClientMessage(Component.literal("[SEM Fractions] Order: " + next.label), true);
+        }
+        event.setCanceled(true);
+        event.setCancellationResult(InteractionResult.SUCCESS);
     }
 
     @SubscribeEvent

@@ -12,6 +12,8 @@ public class SemFractions {
 
     public SemFractions() {
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, FractionsConfig.SPEC);
+        // Mode (BASE / GLOBAL) lives in the per-world SERVER config
+        ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, FractionsConfig.SERVER_SPEC);
         FactionNetwork.register();
         // FactionEvents is registered automatically through @Mod.EventBusSubscriber
     }
