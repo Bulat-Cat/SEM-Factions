@@ -1,0 +1,47 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="GPL-3.0"
+
+[[mods]]
+modId="sem_factions"
+version="1.0.0-1.20.1"
+displayName="[SEM] Factions"
+authors="SEM Factions Team"
+description='''
+Addon for [SEM] Simple Enemy Mod and SBW: Combined Arms.
+Every player picks a faction (Russia / PMC / USA). Russia and USA automatically create a locked
+Combined Arms PMC faction, and every ruunit / usunit near a player of that faction becomes a PMC unit
+owned by that player.
+'''
+
+[[mixins]]
+config="sem_factions.mixins.json"
+
+[[dependencies.sem_factions]]
+    modId="forge"
+    mandatory=true
+    versionRange="[47,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.sem_factions]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.20.1,1.21)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.sem_factions]]
+    modId="simpleenemymod"
+    mandatory=true
+    versionRange="[0,)"
+    ordering="AFTER"
+    side="BOTH"
+
+# Combined Arms is REQUIRED (PMC identity, armour pool, map, commander unit)
+[[dependencies.sem_factions]]
+    modId="tacz_sewv"
+    mandatory=true
+    versionRange="[0,)"
+    ordering="AFTER"
+    side="BOTH"
