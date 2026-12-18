@@ -8,6 +8,9 @@ public enum Faction {
     PMC("pmc", 0xFF8A9A5B, 0xFFC4C4C4),
     USA("usa", 0xFF2F5BD0, 0xFFE8E8F0);
 
+    /** Enum#values() clones the array on every call - keep one copy for hot paths. */
+    private static final Faction[] VALUES = values();
+
     private final String id;
     private final int accent;
     private final int emblemColor;
@@ -28,13 +31,12 @@ public enum Faction {
 
     @Nullable
     public static Faction fromOrdinal(int ordinal) {
-        Faction[] all = values();
-        return ordinal >= 0 && ordinal < all.length ? all[ordinal] : null;
+        return ordinal >= 0 && ordinal < VALUES.length ? VALUES[ordinal] : null;
     }
 
     @Nullable
     public static Faction fromId(String id) {
-        for (Faction f : values()) {
+        for (Faction f : VALUES) {
             if (f.id.equalsIgnoreCase(id)) return f;
         }
         return null;

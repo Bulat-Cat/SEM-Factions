@@ -16,13 +16,15 @@ import java.util.concurrent.ConcurrentHashMap;
  * Knows which entities belong to [SEM] Simple Enemy Mod (and to addons built on top of it, e.g.
  * "SBW: Combined Arms") and which faction ("allegiance") an entity currently fights for.
  *
- * CHANGE vs. previous version: units are recognised by their CLASS (RUunitEntity / USunitEntity /
- * PmcUnitEntity and any subclass), not only by the registry id "simpleenemymod:ruunit|usunit|pmcunit".
- * Combined Arms registers its soldiers under its own namespace (tacz_sewv:ru_combat_engineer, ...)
- * but they extend the SEM classes, so they now take part in the faction system too.
+ * Units are recognised by their CLASS (RUunitEntity / USunitEntity / PmcUnitEntity and any subclass),
+ * not only by the registry id "simpleenemymod:ruunit|usunit|pmcunit". Combined Arms registers its soldiers
+ * under its own namespace (tacz_sewv:ru_combat_engineer, ...) but they extend the SEM classes.
+ *
+ * PERFORMANCE: path() is called for every living entity in range of every PMC (hostility scan) and for
+ * every target change, so for entities that are not SEM units it must return after three isInstance checks
+ * and never touch the registry.
  *
  * SEM is read through reflection on purpose: the addon still compiles without the SEM jar.
- * SEM itself is a REQUIRED runtime dependency (see mods.toml).
  */
 public final class SemUnits {
 
@@ -33,6 +35,7 @@ public final class SemUnits {
     private static final Map<Class<?>, Optional<Method>> ORDER_GETTERS = new ConcurrentHashMap<>();
 
     private static volatile boolean loaded;
+    private static boolean allClassesFound;
     private static Class<?> ruClass, usClass, pmcClass;
 
     private static void load() {
@@ -42,6 +45,7 @@ public final class SemUnits {
             ruClass = find("RUunitEntity");
             usClass = find("USunitEntity");
             pmcClass = find("PmcUnitEntity");
+            allClassesFound = ruClass != null && usClass != null && pmcClass != null;
             loaded = true;
         }
     }
@@ -69,6 +73,9 @@ public final class SemUnits {
         if (ruClass != null && ruClass.isInstance(entity)) return "ruunit";
         if (usClass != null && usClass.isInstance(entity)) return "usunit";
         if (pmcClass != null && pmcClass.isInstance(entity)) return "pmcunit";
+
+        // All SEM classes were resolved: anything else is definitely not a SEM unit (no registry lookup).
+        if (allClassesFound) return null;
 
         // fallback (class lookup failed): registry id
         ResourceLocation key = EntityType.getKey(entity.getType());

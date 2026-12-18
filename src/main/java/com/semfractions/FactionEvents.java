@@ -22,6 +22,7 @@ import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -31,6 +32,9 @@ import java.util.UUID;
 @Mod.EventBusSubscriber(modid = SemFractions.MODID)
 public final class FactionEvents {
 
+    /** Chat prefix of every message this mod sends to a player. */
+    private static final String TAG = SemFractions.DISPLAY_NAME; // "[SEM] Factions"
+
     /** Show the selection screen to everybody who has no faction yet. */
     @SubscribeEvent
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
@@ -38,6 +42,12 @@ public final class FactionEvents {
         if (FractionsConfig.FORCE_CHOICE.get() && FactionManager.get(player) == null) {
             FactionManager.openMenu(player, true);
         }
+    }
+
+    /** The cached FactionData must never survive into the next world. */
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        FactionData.invalidate();
     }
 
     /**
@@ -91,8 +101,8 @@ public final class FactionEvents {
     public static void onAttack(LivingAttackEvent event) {
         LivingEntity victim = event.getEntity();
         if (victim.level().isClientSide) return;
-        if (!FractionsConfig.PROTECT_SAME_FACTION.get()) return;
         if (!(event.getSource().getEntity() instanceof Player attacker)) return;
+        if (!FractionsConfig.PROTECT_SAME_FACTION.get()) return;
         if (!SemUnits.isSemUnit(victim)) return;
 
         Faction a = SemUnits.allegiance(attacker);
@@ -101,16 +111,23 @@ public final class FactionEvents {
         }
     }
 
-    /** Per-tick logic: faction hostility (BASE+GLOBAL) and owner orders (GLOBAL, legacy units only). */
+    /**
+     * Per-tick logic. This event is fired for EVERY living entity every tick, so everything that is not
+     * a SEM unit has to be rejected as early and as cheaply as possible.
+     *   phase 3: faction hostility (BASE + GLOBAL)
+     *   phase 0: owner orders (GLOBAL, legacy units only)
+     */
     @SubscribeEvent
     public static void onLivingTick(LivingEvent.LivingTickEvent event) {
-        if (!(event.getEntity() instanceof Mob mob) || mob.level().isClientSide) return;
+        if (!(event.getEntity() instanceof Mob mob)) return;
         int phase = mob.tickCount % 10;
         if (phase != 0 && phase != 3) return;
+        if (mob.level().isClientSide) return;
         if (!SemUnits.isSemUnit(mob)) return;
 
-        FactionHostility.tick(mob);
-        if (FractionsConfig.mode() == FactionMode.GLOBAL) {
+        if (phase == 3) {
+            FactionHostility.tick(mob);
+        } else if (FractionsConfig.mode() == FactionMode.GLOBAL) {
             ControlledUnits.tick(mob);
         }
     }
@@ -165,7 +182,7 @@ public final class FactionEvents {
         ServerPlayer owner = level.getServer().getPlayerList().getPlayer(ownerId);
         if (owner != null) {
             owner.displayClientMessage(Component.literal(
-                    "[SEM Fractions] Your unit is ready. Right-click it with an empty hand to change its order."), false);
+                    TAG + " Your unit is ready. Right-click it with an empty hand to change its order."), false);
         }
     }
 
@@ -196,15 +213,15 @@ public final class FactionEvents {
                 if (!GlobalPanelConfig.convertWild()) return;
                 if (!(player instanceof ServerPlayer sp) || !(target instanceof Mob wild)) return;
                 if (!SemUnits.isBaseUnit(target)) {
-                    sp.displayClientMessage(Component.literal("[SEM Fractions] Specialists cannot be recruited this way."), true);
+                    sp.displayClientMessage(Component.literal(TAG + " Specialists cannot be recruited this way."), true);
                     return;
                 }
                 if (UnitConversion.toOwnedPmc(sp, wild)) {
                     sp.displayClientMessage(Component.literal(
-                            "[SEM Fractions] Unit recruited. Open the Commander panel to give orders."), true);
+                            TAG + " Unit recruited. Open the Commander panel to give orders."), true);
                 } else {
                     sp.displayClientMessage(Component.literal(
-                            "[SEM Fractions] Could not recruit this unit (SEM owner API not found)."), true);
+                            TAG + " Could not recruit this unit (SEM owner API not found)."), true);
                 }
                 event.setCanceled(true);
                 event.setCancellationResult(InteractionResult.SUCCESS);
@@ -214,13 +231,13 @@ public final class FactionEvents {
             if (!FractionsConfig.claimWildUnits()) return;
             ControlledUnits.setOwner(target, player.getUUID());
             ControlledUnits.setOrder(target, ControlledUnits.Order.FOLLOW);
-            player.displayClientMessage(Component.literal("[SEM Fractions] Unit under your command."), true);
+            player.displayClientMessage(Component.literal(TAG + " Unit under your command."), true);
         } else if (!owner.equals(player.getUUID())) {
-            player.displayClientMessage(Component.literal("[SEM Fractions] This unit belongs to another player."), true);
+            player.displayClientMessage(Component.literal(TAG + " This unit belongs to another player."), true);
         } else {
             ControlledUnits.Order next = ControlledUnits.getOrder(target).next();
             ControlledUnits.setOrder(target, next);
-            player.displayClientMessage(Component.literal("[SEM Fractions] Order: " + next.label), true);
+            player.displayClientMessage(Component.literal(TAG + " Order: " + next.label), true);
         }
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.SUCCESS);

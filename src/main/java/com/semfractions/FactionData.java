@@ -4,6 +4,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.storage.DimensionDataStorage;
 import net.minecraft.world.level.saveddata.SavedData;
 import org.jetbrains.annotations.Nullable;
 
@@ -11,15 +12,50 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** Persistent per-player faction choice (world/data/sem_fractions.dat). Keyed by UUID, so it survives death, relogs and restarts. */
+/**
+ * Persistent per-player faction choice (world/data/sem_factions.dat). Keyed by UUID, so it survives death,
+ * relogs and restarts.
+ *
+ * Worlds created with the old "[SEM] Fractions" build have world/data/sem_fractions.dat - it is read once
+ * and copied into the new file automatically.
+ *
+ * FactionManager.get(...) is called many times per second (targeting, hostility, attack events), so the
+ * instance is cached per server instead of going through DimensionDataStorage each time.
+ */
 public class FactionData extends SavedData {
 
-    private static final String NAME = "sem_fractions";
+    private static final String NAME = "sem_factions";
+    private static final String LEGACY_NAME = "sem_fractions";
+
+    private static MinecraftServer cachedServer;
+    private static FactionData cached;
 
     private final Map<UUID, Faction> factions = new HashMap<>();
 
     public static FactionData get(MinecraftServer server) {
-        return server.overworld().getDataStorage().computeIfAbsent(FactionData::load, FactionData::new, NAME);
+        if (cached != null && cachedServer == server) return cached;
+
+        DimensionDataStorage storage = server.overworld().getDataStorage();
+        FactionData data = storage.get(FactionData::load, NAME);
+        if (data == null) {
+            data = new FactionData();
+            FactionData legacy = storage.get(FactionData::load, LEGACY_NAME);
+            if (legacy != null) {
+                data.factions.putAll(legacy.factions);
+                SemFractions.LOGGER_WARN("Imported " + data.factions.size() + " faction choices from the old sem_fractions.dat");
+            }
+            data.setDirty();
+            storage.set(NAME, data);
+        }
+        cachedServer = server;
+        cached = data;
+        return data;
+    }
+
+    /** Call when the server stops so a stale instance is never reused by the next world. */
+    public static void invalidate() {
+        cachedServer = null;
+        cached = null;
     }
 
     @Nullable
