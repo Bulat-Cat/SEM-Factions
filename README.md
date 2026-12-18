@@ -1,4 +1,4 @@
-# [SEM] Fractions — аддон для Simple Enemy Mod
+# [SEM] Factions — аддон для Simple Enemy Mod
 
 | Папка | Minecraft | Загрузчик | Java |
 |---|---|---|---|
