@@ -1,0 +1,26 @@
+{
+  "screen.sem_factions.title": "Choose Your Faction",
+  "screen.sem_factions.subtitle": "Soldiers of your faction will treat you as an ally. Everyone else stays hostile.",
+  "screen.sem_factions.hint": "Click a card or press 1 / 2 / 3",
+  "screen.sem_factions.enlist": "Enlist: %s",
+  "screen.sem_factions.current": "CURRENT",
+  "screen.sem_factions.esc": "Press ESC to close",
+
+  "faction.sem_factions.russia": "Armed Forces of the Russian Federation",
+  "faction.sem_factions.russia.short": "RU",
+  "faction.sem_factions.russia.desc": "Russian soldiers will treat you as one of their own.",
+  "faction.sem_factions.pmc": "Private Military Company",
+  "faction.sem_factions.pmc.short": "PMC",
+  "faction.sem_factions.pmc.desc": "Independent contractors. You stand alone and hire your own squad.",
+  "faction.sem_factions.usa": "United States Armed Forces",
+  "faction.sem_factions.usa.short": "US",
+  "faction.sem_factions.usa.desc": "American soldiers will treat you as one of their own.",
+
+  "message.sem_factions.joined": "You have joined: %s",
+  "message.sem_factions.denied": "You cannot change your faction.",
+  "message.sem_factions.none": "%s has not chosen a faction yet.",
+  "message.sem_factions.get": "%s serves in: %s",
+  "message.sem_factions.set": "%s was assigned to: %s",
+  "message.sem_factions.reset": "Faction of %s has been reset.",
+  "message.sem_factions.unknown": "Unknown faction: %s"
+}

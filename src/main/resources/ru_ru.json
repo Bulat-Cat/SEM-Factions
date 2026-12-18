@@ -1,0 +1,26 @@
+{
+  "screen.sem_factions.title": "Выберите фракцию",
+  "screen.sem_factions.subtitle": "Солдаты вашей фракции будут считать вас союзником. Остальные останутся враждебными.",
+  "screen.sem_factions.hint": "Нажмите на карточку или клавишу 1 / 2 / 3",
+  "screen.sem_factions.enlist": "Вступить: %s",
+  "screen.sem_factions.current": "ТЕКУЩАЯ",
+  "screen.sem_factions.esc": "ESC — закрыть",
+
+  "faction.sem_factions.russia": "Вооружённые силы Российской Федерации",
+  "faction.sem_factions.russia.short": "РФ",
+  "faction.sem_factions.russia.desc": "Российские солдаты будут считать вас своим.",
+  "faction.sem_factions.pmc": "Частная военная компания",
+  "faction.sem_factions.pmc.short": "ЧВК",
+  "faction.sem_factions.pmc.desc": "Независимые наёмники. Вы сами нанимаете свой отряд.",
+  "faction.sem_factions.usa": "Вооружённые силы США",
+  "faction.sem_factions.usa.short": "США",
+  "faction.sem_factions.usa.desc": "Американские солдаты будут считать вас своим.",
+
+  "message.sem_factions.joined": "Вы вступили во фракцию: %s",
+  "message.sem_factions.denied": "Вы не можете сменить фракцию.",
+  "message.sem_factions.none": "%s ещё не выбрал(а) фракцию.",
+  "message.sem_factions.get": "%s служит во фракции: %s",
+  "message.sem_factions.set": "%s назначен(а) во фракцию: %s",
+  "message.sem_factions.reset": "Фракция игрока %s сброшена.",
+  "message.sem_factions.unknown": "Неизвестная фракция: %s"
+}
